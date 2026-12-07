@@ -1,0 +1,11 @@
+[project]
+name = "spotter-fuel-route-planner"
+version = "1.0.0"
+description = "Road-verified fuel purchasing plans for U.S. trips"
+requires-python = ">=3.13"
+dependencies = [
+    "Django==6.1.4",
+    "gunicorn==27.0.1",
+    "redis==8.2.0",
+    "whitenoise==6.12.0",
+]

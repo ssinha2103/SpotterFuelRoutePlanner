@@ -1,0 +1,195 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Fuel Route Planner</title>
+  <link rel="stylesheet" href="{% static 'trips/planner.css' %}?v=3">
+  <script defer src="{% static 'trips/places.js' %}"></script>
+  <script defer src="{% static 'trips/planner.js' %}?v=3"></script>
+</head>
+<body>
+  <a class="skip-link" href="#planner">Skip to trip planner</a>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="wordmark" href="/" aria-label="Fuel Route Planner home">
+        <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
+          <path d="M11 24V13a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v10" />
+          <path d="M13.5 13.5h7v5h-7zM9.5 25h15m-.9-3h2.1c1.1 0 1.8-.8 1.8-1.8V17l-2.1-2" />
+        </svg>
+        <span>Fuel Route Planner</span>
+      </a>
+      <div class="header-meta">
+        <span class="vehicle-label">500 mi range <span aria-hidden="true">·</span> 10 mpg</span>
+        {% if route_mode == 'fixture' %}
+          <span class="mode-tag mode-tag-fixture">Fixture mode</span>
+        {% else %}
+          <span class="mode-tag">Live routing</span>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="shell" id="planner">
+    <div class="intro">
+      <h1>Plan your fuel stops</h1>
+      <p>Map your drive, choose fuel stops, and see what you’ll spend.</p>
+    </div>
+
+    <form class="trip-form panel" id="trip-form" data-route-mode="{{ route_mode }}">
+      {% csrf_token %}
+      <div class="form-fields">
+        <div class="field place-field">
+          <label for="origin">Origin</label>
+          <div class="input-wrap">
+            <span class="location-symbol location-from" aria-hidden="true"></span>
+            <input id="origin" name="origin" type="text" value="{{ demo_origin|default:'Chicago, IL' }}" placeholder="Search U.S. cities" maxlength="128" spellcheck="false" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="origin-suggestions" aria-describedby="location-help" required>
+            <ul class="place-options" id="origin-suggestions" role="listbox" aria-label="Origin suggestions" hidden></ul>
+            <p class="place-message" hidden></p>
+          </div>
+        </div>
+        <button class="swap-button" type="button" id="swap-locations" aria-label="Swap origin and destination" title="Swap origin and destination">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8h15m-5-5 5 5-5 5M20 16H5m5-5-5 5 5 5" /></svg>
+        </button>
+        <div class="field place-field place-destination">
+          <label for="destination">Destination</label>
+          <div class="input-wrap">
+            <span class="location-symbol location-to" aria-hidden="true"></span>
+            <input id="destination" name="destination" type="text" value="{{ demo_destination|default:'Salt Lake City, UT' }}" placeholder="Search U.S. cities" maxlength="128" spellcheck="false" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="destination-suggestions" aria-describedby="location-help" required>
+            <ul class="place-options" id="destination-suggestions" role="listbox" aria-label="Destination suggestions" hidden></ul>
+            <p class="place-message" hidden></p>
+          </div>
+        </div>
+        <button class="primary-button" type="submit" id="submit-plan"><span>Plan trip</span><span aria-hidden="true">→</span></button>
+      </div>
+      <div class="form-footer">
+        <p id="location-help">Search U.S. cities or enter latitude, longitude.</p>
+        <details class="fuel-settings">
+          <summary><span>Starting fuel</span><span id="fuel-setting-value">50 gal</span></summary>
+          <div class="settings-fields">
+            <label class="field">
+              <span>Starting fuel (gal)</span>
+              <input id="starting-fuel" type="number" value="50" min="0" max="50" step="any" required>
+            </label>
+            <label class="field">
+              <span>Starting fuel price (USD/gal, optional)</span>
+              <input id="starting-price" type="text" inputmode="decimal" pattern="(0|[1-9][0-9]{0,2})(\.[0-9]{1,9})?" placeholder="3.20" maxlength="13">
+            </label>
+          </div>
+          <p class="form-note">Add a price to include the value of starting fuel used.</p>
+        </details>
+        <details class="route-picker" id="route-picker">
+          <summary>Suggested trips</summary>
+          <div class="route-options">
+            <button class="route-option" type="button" data-preset data-origin="{{ demo_origin|default:'Chicago, IL' }}" data-destination="{{ demo_destination|default:'Salt Lake City, UT' }}">
+              <strong>Chicago → Salt Lake City</strong><span>Multiple fuel stops</span>
+            </button>
+            <button class="route-option" type="button" data-preset data-origin="Chicago, IL" data-destination="Milwaukee, WI">
+              <strong>Chicago → Milwaukee</strong><span>Short drive on one tank</span>
+            </button>
+            {% if route_mode == 'live' %}
+            <button class="route-option" type="button" data-preset data-origin="Atlanta, GA" data-destination="Dallas, TX">
+              <strong>Atlanta → Dallas</strong><span>Drive with a fuel stop</span>
+            </button>
+            {% endif %}
+            <div class="recent-routes" id="recent-routes" hidden>
+              <p>Recent in this tab</p>
+              <div id="recent-route-buttons"></div>
+            </div>
+          </div>
+        </details>
+      </div>
+      <div class="problem" id="trip-problem" role="alert" tabindex="-1" hidden>
+        <strong id="problem-title"></strong>
+        <p id="problem-detail"></p>
+        <div class="suggestions" id="problem-suggestions"></div>
+      </div>
+    </form>
+    <p class="visually-hidden" id="place-search-status" role="status"></p>
+
+    {% if route_mode == 'fixture' %}
+      <p class="fixture-note">The example uses a synthetic route, fuel stations, and prices.</p>
+    {% endif %}
+    <p class="visually-hidden" id="trip-status" role="status"></p>
+
+    <div class="workspace" id="workspace" aria-busy="false">
+      <section class="panel trip-summary" id="trip-summary" aria-labelledby="summary-title" hidden>
+        <div class="summary-header">
+          <h2 id="summary-title">Trip summary</h2>
+          <p id="summary-route"></p>
+        </div>
+        <dl class="summary-grid">
+          <div><dt>Distance</dt><dd id="metric-distance"></dd><dd class="metric-detail" id="metric-drive-time"></dd></div>
+          <div><dt>Fuel consumed</dt><dd id="metric-fuel"></dd></div>
+          <div class="metric-cost"><dt>Cash spent on fuel</dt><dd id="metric-cost"></dd></div>
+          <div id="valuation" hidden><dt>Cost incl. starting fuel</dt><dd id="metric-valuation"></dd></div>
+          <div><dt>Fuel stops</dt><dd id="metric-stops"></dd></div>
+        </dl>
+      </section>
+
+      <section class="panel map-panel" aria-labelledby="map-title">
+        <div class="panel-heading map-heading">
+          <div>
+            <h2 id="map-title">Route map</h2>
+            <p id="map-subtitle">Plan a trip to draw the route.</p>
+          </div>
+          <div class="map-actions">
+            <button class="fit-button" id="retry-map" type="button" hidden>Retry map</button>
+            <button class="fit-button" id="fit-route" type="button" title="Fit full route on the map" hidden>Fit route</button>
+            <button class="fit-button" id="expand-map" type="button" aria-pressed="false" hidden>Expand map</button>
+          </div>
+        </div>
+        <div class="map-stage">
+          <div id="route-map" class="route-map" aria-label="Interactive driving route map" aria-hidden="true"></div>
+          <div id="route-preview" class="route-preview" hidden></div>
+          <div class="map-placeholder" id="map-placeholder">
+            <svg viewBox="0 0 72 72" aria-hidden="true">
+              <circle cx="36" cy="36" r="32" />
+              <path d="M25 44v-9a5 5 0 0 1 5-5h13a5 5 0 0 0 0-10H36m11 24v-3a4 4 0 0 0-4-4H33" />
+              <circle class="empty-endpoint" cx="25" cy="48" r="4" />
+              <circle class="empty-endpoint" cx="47" cy="48" r="4" />
+            </svg>
+            <strong>No route yet</strong>
+          </div>
+        </div>
+        <div class="map-footer">
+          <div class="map-legend" aria-label="Map legend">
+            <span><i class="legend-line"></i> Driving route</span>
+            <span><i class="legend-stop"></i> Fuel stop</span>
+          </div>
+          {% if route_mode == 'live' %}
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
+          {% endif %}
+          <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report a map issue</a>
+        </div>
+      </section>
+
+      <section class="panel stop-panel" aria-labelledby="stops-title">
+        <div class="panel-heading stop-heading">
+          <div>
+            <h2 id="stops-title">Fuel stops</h2>
+            <p id="stops-subtitle">Purchases in driving order</p>
+          </div>
+          <span class="stop-count" id="stop-count" hidden></span>
+        </div>
+        <div class="empty-stops" id="stops-empty">Your fuel stops will appear after you plan a trip.</div>
+        <ol class="stop-list" id="fuel-stops" hidden></ol>
+      </section>
+
+      <details class="panel plan-details" id="plan-details" hidden>
+        <summary>Trip and API details</summary>
+        <dl class="detail-grid" id="plan-detail-values"></dl>
+        <div class="leg-table-wrap">
+          <table class="leg-table" id="route-legs">
+            <caption>Verified driving legs</caption>
+            <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Miles</th><th scope="col">Departure (gal)</th><th scope="col">Arrival (gal)</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  </main>
+</body>
+</html>

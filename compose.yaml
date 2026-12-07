@@ -1,0 +1,46 @@
+name: spotter-fuel-route-planner
+services:
+  web:
+    build: .
+    init: true
+    depends_on:
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${SPOTTER_PORT:-8000}:8000"
+    environment:
+      SPOTTER_MODE: "${SPOTTER_MODE:-fixture}"
+      SPOTTER_DB: /var/lib/spotter/${SPOTTER_MODE:-fixture}.sqlite3
+      SPOTTER_PRICES_FILE: "${SPOTTER_PRICES_FILE:-/data/local/fuel-prices.csv}"
+      SPOTTER_COORDINATES_FILE: "${SPOTTER_COORDINATES_FILE:-}"
+      SPOTTER_OSRM_URL: "${SPOTTER_OSRM_URL:-https://routing.openstreetmap.de/routed-car}"
+      SPOTTER_OSRM_MIN_INTERVAL_MS: "${SPOTTER_OSRM_MIN_INTERVAL_MS:-1000}"
+      SPOTTER_USER_AGENT: "${SPOTTER_USER_AGENT:-SpotterFuelRoutePlanner/1.0 (local assessment demo)}"
+      SPOTTER_REDIS_URL: "${SPOTTER_REDIS_URL-redis://redis:6379/0}"
+      SPOTTER_WEB_WORKERS: "${SPOTTER_WEB_WORKERS:-4}"
+      SPOTTER_WEB_THREADS: "${SPOTTER_WEB_THREADS:-8}"
+      SPOTTER_WEB_KEEPALIVE: "${SPOTTER_WEB_KEEPALIVE:-5}"
+      DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1]}"
+      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:-}"
+    volumes:
+      - state:/var/lib/spotter
+      - type: bind
+        source: ./data/local
+        target: /data/local
+        read_only: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/healthz', timeout=2).read()"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 2s
+  redis:
+    image: redis:8.2-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "${SPOTTER_REDIS_MAXMEMORY:-128mb}", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+volumes:
+  state:

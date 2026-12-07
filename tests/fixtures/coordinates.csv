@@ -1,0 +1,10 @@
+station_id,station_name,city,state,latitude,longitude,source_url,source_ref
+DEMO-ORIGIN,Synthetic Origin Fuel,Chicago,IL,41.8781,-87.6298,https://example.com/synthetic,fixture
+DEMO-100,Synthetic Peru Fuel,Peru,IL,41.3275,-89.3560,https://example.com/synthetic,fixture
+DEMO-335,Synthetic Des Moines Fuel,Des Moines,IA,41.6005,-93.6091,https://example.com/synthetic,fixture
+DEMO-450,Synthetic Omaha Fuel,Omaha,NE,41.2565,-95.9345,https://example.com/synthetic,fixture
+DEMO-620,Synthetic Kearney Fuel,Kearney,NE,40.6993,-99.0830,https://example.com/synthetic,fixture
+DEMO-875,Synthetic Sidney Fuel,Sidney,NE,41.1448,-103.9672,https://example.com/synthetic,fixture
+DEMO-930,Synthetic Cheyenne Fuel,Cheyenne,WY,41.1400,-104.8202,https://example.com/synthetic,fixture
+DEMO-1080,Synthetic Rawlins Fuel,Rawlins,WY,41.7911,-107.2387,https://example.com/synthetic,fixture
+DEMO-1200,Synthetic Rock Springs Fuel,Rock Springs,WY,41.5875,-109.2029,https://example.com/synthetic,fixture

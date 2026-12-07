@@ -1,0 +1,10 @@
+OPIS Truckstop ID,Truckstop Name,Address,City,State,Rack ID,Retail Price
+DEMO-ORIGIN,Synthetic Origin Fuel,100 Sample Way,Chicago,IL,1,4.00
+DEMO-100,Synthetic Peru Fuel,100 Sample Way,Peru,IL,1,2.00
+DEMO-335,Synthetic Des Moines Fuel,100 Sample Way,Des Moines,IA,1,4.49
+DEMO-450,Synthetic Omaha Fuel,100 Sample Way,Omaha,NE,1,4.00
+DEMO-620,Synthetic Kearney Fuel,100 Sample Way,Kearney,NE,1,3.75
+DEMO-875,Synthetic Sidney Fuel,100 Sample Way,Sidney,NE,1,3.10
+DEMO-930,Synthetic Cheyenne Fuel,100 Sample Way,Cheyenne,WY,1,2.95
+DEMO-1080,Synthetic Rawlins Fuel,100 Sample Way,Rawlins,WY,1,4.20
+DEMO-1200,Synthetic Rock Springs Fuel,100 Sample Way,Rock Springs,WY,1,3.99

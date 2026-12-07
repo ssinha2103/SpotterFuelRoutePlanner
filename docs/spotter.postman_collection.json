@@ -1,0 +1,54 @@
+{
+  "info": {
+    "name": "Spotter Fuel Route Planner",
+    "description": "Plan U.S. road trips and verify fuel costs. Set baseUrl to the local Docker URL.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [{"key": "baseUrl", "value": "http://127.0.0.1:8000"}],
+  "item": [
+    {
+      "name": "Readiness",
+      "request": {"method": "GET", "url": "{{baseUrl}}/healthz"}
+    },
+    {
+      "name": "Multi-stop route",
+      "request": {
+        "description": "Works with the synthetic fixture and the reviewed live I-80 corridor. Send again to check the warm cache.",
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/trip-plans",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\n  \"origin\": \"Chicago, IL\",\n  \"destination\": \"Salt Lake City, UT\"\n}"}
+      }
+    },
+    {
+      "name": "Direct route",
+      "request": {
+        "description": "Expect zero pumps and positive fuel consumed.",
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/trip-plans",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\n  \"origin\": \"Chicago, IL\",\n  \"destination\": \"Milwaukee, WI\"\n}"}
+      }
+    },
+    {
+      "name": "Empty tank at an origin station",
+      "request": {
+        "description": "Fixture mode. Expect two purchases totaling $80, including a purchase at mile zero.",
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/trip-plans",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\n  \"origin\": {\"latitude\": 41.8781, \"longitude\": -87.6298},\n  \"destination\": \"Des Moines, IA\",\n  \"starting_fuel_gallons\": 0\n}"}
+      }
+    },
+    {
+      "name": "Empty tank away from a station",
+      "request": {
+        "description": "Fixture mode. Expect 422 FUEL_PLAN_UNAVAILABLE.",
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/trip-plans",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\n  \"origin\": {\"latitude\": 41.8781, \"longitude\": -87.62981},\n  \"destination\": \"Des Moines, IA\",\n  \"starting_fuel_gallons\": 0\n}"}
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+station_name,city,state,latitude,longitude,source_url,source_ref
+TA IOWA 80 TRAVEL PLAZA,Walcott,IA,41.6179,-90.7815,https://www.ta-petro.com/location/ia/ta-walcott/,I-80 exit 284
+TA COUNCIL BLUFFS TRAVEL CENTER,Council Bluffs,IA,41.2287,-95.8536,https://www.ta-petro.com/location/ia/ta-council-bluffs/,I-80 exit 3
+TA GRAND ISLAND WEST TRAVEL CENTER,Alda,NE,40.7998,-98.4960,https://www.ta-petro.com/location/ne/ta-grand-island/,I-80 exit 305
+TA OGALLALA TRAVEL CENTER,Ogallala,NE,41.1138,-101.7116,https://www.ta-petro.com/location/ne/ta-ogallala/,I-80 exit 126
+TA CHEYENNE TRAVEL CENTER,Cheyenne,WY,41.1602,-104.5207,https://www.ta-petro.com/location/wy/ta-cheyenne/,I-80 exit 377
+TA RAWLINS TRAVEL CENTER,Rawlins,WY,41.7762,-107.2243,https://www.ta-petro.com/location/wy/ta-rawlins/,I-80 exit 214
+PETRO STOPPING CENTER #362,York,NE,40.8182,-97.5989,https://www.ta-petro.com/location/ne/petro-york/,I-80 exit 353
+TA Morris Travel Center,Morris,IL,41.3917,-88.4203,https://www.ta-petro.com/location/il/ta-morris/,I-80 exit 112B
+TA BROOKLYN,Brooklyn,IA,41.6978,-92.4459,https://www.ta-petro.com/location/ia/ta-brooklyn/,I-80 exit 197
+TA SALT LAKE CITY TRAVEL CENTER,Tooele,UT,40.6899,-112.2629,https://www.ta-petro.com/location/ut/ta-tooele/,I-80 exit 99

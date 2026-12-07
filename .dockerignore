@@ -1,0 +1,17 @@
+.git
+.env
+.venv
+.trail
+graft
+.adal
+.claude
+.cursor
+.gemini
+.github
+.grok
+.kiro
+.windsurf
+**/__pycache__
+*.sqlite3*
+data/local
+staticfiles

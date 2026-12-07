@@ -1,0 +1,504 @@
+openapi: 3.1.0
+info:
+  title: Spotter Fuel Route Planner
+  version: 1.0.0
+  description: |
+    Design contract for planning a drive between two U.S. locations.
+    Estimates reflect the imported price snapshot and eligible station coverage.
+    Fuel pricing uses USD and distances use statute miles.
+servers:
+  - url: http://127.0.0.1:8000
+paths:
+  /api/v1/places:
+    get:
+      operationId: suggestPlaces
+      summary: Suggest U.S. cities as the user types
+      parameters:
+        - name: q
+          in: query
+          description: City prefix with an optional state. Empty queries or queries over 128 characters return no suggestions.
+          schema:
+            type: string
+          example: 'Springfield, Ill'
+      responses:
+        '200':
+          description: Up to eight ranked matches from the local gazetteer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    maxItems: 8
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/ResolvedLocation'
+                        - type: object
+                          properties:
+                            method:
+                              const: census_place
+                            requires_coordinates:
+                              type: boolean
+                              description: Submit the coordinates when the label identifies multiple places.
+  /api/v1/trip-plans:
+    post:
+      operationId: createTripPlan
+      summary: Calculate a road itinerary and fuel purchases
+      description: |
+        This stateless calculation returns a verified itinerary.
+        A cold direct calculation uses one routing request and a cold
+        multi-stop calculation uses at most three. Identical resolved endpoints
+        can return a zero-mile result without a routing request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+            example:
+              origin: 'Chicago, IL'
+              destination: 'Salt Lake City, UT'
+              starting_fuel_gallons: 50
+              starting_fuel_price_per_gallon_usd: '3.200'
+      responses:
+        '200':
+          description: A verified road plan
+          headers:
+            X-Plan-Cache:
+              description: Per-worker hit, shared Redis hit, or fresh calculation
+              schema:
+                type: string
+                enum: [HIT, SHARED, MISS]
+            Server-Timing:
+              description: Application plan processing duration in milliseconds
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripPlan'
+        '400':
+          description: Invalid request body
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid or ambiguous location, disconnected road route, or insufficient station coverage
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: /problems/fuel-plan-unavailable
+                title: Fuel coverage is insufficient
+                status: 422
+                code: FUEL_PLAN_UNAVAILABLE
+                detail: No verified fuel plan can bridge the gap after the last reachable station.
+                request_id: demo-c8a92
+                furthest_route_mile: 451.3
+                candidate_search_limited: false
+        '502':
+          description: Invalid routing response or failed itinerary verification
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Routing service or station catalog temporarily unavailable
+          headers:
+            Retry-After:
+              schema:
+                type: string
+              description: Delay in seconds or HTTP-date when known
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '504':
+          description: Routing request exceeded its deadline
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /healthz:
+    get:
+      operationId: getHealth
+      summary: Check local application and catalog readiness
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: ready
+        '503':
+          description: Catalog unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+components:
+  schemas:
+    PlanRequest:
+      type: object
+      additionalProperties: false
+      required: [origin, destination]
+      properties:
+        origin:
+          $ref: '#/components/schemas/LocationInput'
+        destination:
+          $ref: '#/components/schemas/LocationInput'
+        starting_fuel_gallons:
+          type: number
+          minimum: 0
+          maximum: 50
+          default: 50
+          description: |
+            Initial tank inventory in U.S. gallons. With zero initial fuel
+            and a positive trip distance, the first purchase must be at a
+            verified station at the resolved origin.
+        starting_fuel_price_per_gallon_usd:
+          $ref: '#/components/schemas/Price'
+    LocationInput:
+      oneOf:
+        - type: string
+          minLength: 1
+          maxLength: 128
+          examples: ['Chicago, IL', 'Salt Lake City, Utah']
+        - $ref: '#/components/schemas/Coordinates'
+      description: U.S. city with an optional state qualifier, or WGS84 coordinates
+    Coordinates:
+      type: object
+      additionalProperties: false
+      required: [latitude, longitude]
+      properties:
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+    ResolvedLocation:
+      type: object
+      required: [label, method, coordinates]
+      properties:
+        label:
+          type: string
+        method:
+          enum: [census_place, coordinates]
+        coordinates:
+          $ref: '#/components/schemas/Coordinates'
+    Money:
+      type: string
+      pattern: '^(0|[1-9][0-9]*)\.[0-9]{2}$'
+      examples: ['96.00']
+      description: USD rounded to cents
+    Price:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,2})(\.[0-9]{1,9})?$'
+      examples: ['3.319']
+      description: Decimal USD per U.S. gallon. Starting-fuel valuation may be zero.
+    TripPlan:
+      type: object
+      required: [request_id, origin, destination, vehicle, route, fuel, fuel_stops, search, data, map]
+      properties:
+        request_id:
+          type: string
+        origin:
+          $ref: '#/components/schemas/ResolvedLocation'
+        destination:
+          $ref: '#/components/schemas/ResolvedLocation'
+        vehicle:
+          type: object
+          required: [max_range_miles, miles_per_gallon, tank_capacity_gallons, starting_fuel_gallons]
+          properties:
+            max_range_miles:
+              const: 500
+            miles_per_gallon:
+              const: 10
+            tank_capacity_gallons:
+              const: 50
+            starting_fuel_gallons:
+              type: number
+              minimum: 0
+              maximum: 50
+        route:
+          $ref: '#/components/schemas/Route'
+        fuel:
+          $ref: '#/components/schemas/FuelSummary'
+        fuel_stops:
+          type: array
+          description: Positive purchases in travel order
+          items:
+            $ref: '#/components/schemas/FuelStop'
+        search:
+          $ref: '#/components/schemas/Search'
+        data:
+          type: object
+          required: [station_catalog_version, station_price_policy, router]
+          properties:
+            station_catalog_version:
+              type: [string, 'null']
+              description: Stable catalog identifier. Null when a direct plan succeeds without consulting the catalog.
+            station_price_policy:
+              const: median_distinct_quotes
+            router:
+              type: string
+              examples: [osrm-car]
+        map:
+          $ref: '#/components/schemas/RouteMap'
+    Route:
+      type: object
+      required: [base_distance_miles, distance_miles, duration_seconds, legs]
+      properties:
+        base_distance_miles:
+          type: number
+          minimum: 0
+        distance_miles:
+          type: number
+          minimum: 0
+        duration_seconds:
+          type: number
+          minimum: 0
+        legs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Leg'
+    Waypoint:
+      type: object
+      required: [kind, coordinates]
+      properties:
+        kind:
+          enum: [origin, destination, fuel_stop, via]
+        station_id:
+          type: string
+          description: Present for catalog-derived waypoints
+        coordinates:
+          $ref: '#/components/schemas/Coordinates'
+      description: Coordinates are the router-verified driving point.
+    Leg:
+      type: object
+      required: [from, to, distance_miles, fuel_at_departure_gallons, fuel_at_arrival_gallons]
+      properties:
+        from:
+          $ref: '#/components/schemas/Waypoint'
+        to:
+          $ref: '#/components/schemas/Waypoint'
+        distance_miles:
+          type: number
+          minimum: 0
+          maximum: 500
+        fuel_at_departure_gallons:
+          type: number
+          minimum: 0
+          maximum: 50
+        fuel_at_arrival_gallons:
+          type: number
+          minimum: 0
+          maximum: 50
+    FuelSummary:
+      type: object
+      required: [fuel_consumed_gallons, fuel_purchased_gallons, ending_fuel_gallons, fuel_purchase_cost_usd, trip_fuel_cost_usd]
+      properties:
+        fuel_consumed_gallons:
+          type: number
+          minimum: 0
+        fuel_purchased_gallons:
+          type: number
+          minimum: 0
+        ending_fuel_gallons:
+          type: number
+          minimum: 0
+          maximum: 50
+        fuel_purchase_cost_usd:
+          $ref: '#/components/schemas/Money'
+        trip_fuel_cost_usd:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+          description: Cash purchases plus the value of starting fuel consumed when a starting price was supplied
+    FuelStop:
+      type: object
+      required: [number, station_id, name, address, city, state, station_coordinates, route_coordinates, trip_mile, miles_to_next_purchase_or_destination, price_per_gallon_usd, gallons_purchased, subtotal_usd, arrival_gallons, departure_gallons]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        station_id:
+          type: string
+          description: OPIS truck-stop ID
+        name:
+          type: string
+        address:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+          minLength: 2
+          maxLength: 2
+        station_coordinates:
+          $ref: '#/components/schemas/Coordinates'
+        route_coordinates:
+          $ref: '#/components/schemas/Coordinates'
+        trip_mile:
+          type: number
+          minimum: 0
+          description: Zero when fuel is purchased at a verified station at the origin.
+        miles_to_next_purchase_or_destination:
+          type: number
+          minimum: 0
+          maximum: 500
+        price_per_gallon_usd:
+          $ref: '#/components/schemas/Price'
+        gallons_purchased:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 50
+        subtotal_usd:
+          $ref: '#/components/schemas/Money'
+        arrival_gallons:
+          type: number
+          minimum: 0
+          maximum: 50
+        departure_gallons:
+          type: number
+          minimum: 0
+          maximum: 50
+    Search:
+      type: object
+      required: [strategy, corridor_station_count, shortlisted_station_count, shortlist_capped, routing_calls]
+      properties:
+        strategy:
+          enum: [same_location, direct, bounded_corridor]
+        corridor_station_count:
+          type: integer
+          minimum: 0
+        shortlisted_station_count:
+          type: integer
+          minimum: 0
+          maximum: 40
+        shortlist_capped:
+          type: boolean
+        routing_calls:
+          type: integer
+          minimum: 0
+          maximum: 3
+          description: Routing HTTP calls issued to serve this request, excluding map tiles
+    GeoPosition:
+      type: array
+      prefixItems:
+        - type: number
+          minimum: -180
+          maximum: 180
+        - type: number
+          minimum: -90
+          maximum: 90
+      minItems: 2
+      maxItems: 2
+      description: Longitude, latitude per GeoJSON
+    RouteMap:
+      type: object
+      required: [type, features]
+      properties:
+        type:
+          const: FeatureCollection
+        features:
+          type: array
+          minItems: 3
+          description: One route feature, origin and destination features, and a feature for each fuel purchase
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/RouteFeature'
+              - $ref: '#/components/schemas/MarkerFeature'
+    RouteFeature:
+      type: object
+      required: [type, geometry, properties]
+      properties:
+        type:
+          const: Feature
+        geometry:
+          type: object
+          required: [type, coordinates]
+          properties:
+            type:
+              const: LineString
+            coordinates:
+              type: array
+              minItems: 2
+              items:
+                $ref: '#/components/schemas/GeoPosition'
+        properties:
+          type: object
+          required: [kind]
+          properties:
+            kind:
+              const: route
+    MarkerFeature:
+      type: object
+      required: [type, geometry, properties]
+      properties:
+        type:
+          const: Feature
+        geometry:
+          type: object
+          required: [type, coordinates]
+          properties:
+            type:
+              const: Point
+            coordinates:
+              $ref: '#/components/schemas/GeoPosition'
+        properties:
+          type: object
+          required: [kind]
+          properties:
+            kind:
+              enum: [origin, destination, fuel_stop]
+            station_id:
+              type: string
+            stop_number:
+              type: integer
+              minimum: 1
+          if:
+            properties:
+              kind:
+                const: fuel_stop
+          then:
+            required: [station_id, stop_number]
+    Problem:
+      type: object
+      required: [type, title, status, code, detail, request_id]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          enum: [400, 422, 502, 503, 504]
+        code:
+          enum: [INVALID_REQUEST, LOCATION_NOT_FOUND, LOCATION_AMBIGUOUS, LOCATION_OUTSIDE_US, NO_ROAD_ROUTE, FUEL_PLAN_UNAVAILABLE, ROUTING_PROVIDER_ERROR, ROUTE_VERIFICATION_FAILED, ROUTING_UNAVAILABLE, STATION_CATALOG_UNAVAILABLE, ROUTING_TIMEOUT]
+        detail:
+          type: string
+        request_id:
+          type: string
+        field:
+          type: string
+        alternatives:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResolvedLocation'
+        furthest_route_mile:
+          type: number
+          minimum: 0
+        candidate_search_limited:
+          type: boolean
